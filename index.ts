@@ -7,6 +7,7 @@ import cors from 'cors';
 import { MongoClient, ObjectId, Db } from 'mongodb';
 import { initializeFirebaseAdmin, adminDb } from './src/firebase-admin';
 import { subscriptionRouter } from './src/subscriptionRoutes';
+import { feedActionRouter } from './src/feedActionRoutes';
 import type { User, Conversation, Message, MessageRequest, PaymentDto, DonationDto, Notification, Broadcast, Transaction, Deposit } from './src/types';
 import dotenv from 'dotenv';
 import { FieldValue } from 'firebase-admin/firestore';
@@ -71,6 +72,7 @@ const io = new Server(server, {
 app.use(cors(corsOptions));
 app.use(express.json());
 app.use('/api/subscriptions', subscriptionRouter);
+app.use('/api/feed-actions', feedActionRouter);
 
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/piconnect';
 let db: Db;
