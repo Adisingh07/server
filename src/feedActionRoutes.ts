@@ -69,3 +69,55 @@ feedActionRouter.post('/mark-seen', async (req: express.Request, res: express.Re
     return res.status(500).json({ success: false, error: 'Failed to update seen status.' });
   }
 });
+
+/**
+ * POST /api/feed-actions/check-likes
+ * Body: { userId: string, postIds: string[] }
+ *
+ * Batched like-status check replacing per-card `getDoc(posts/{postId}/likes/{userId})`.
+ * - Returns 400 on invalid input (clients must NOT fallback on 4xx).
+ * - Returns 500 on unexpected backend/Firestore errors (clients MAY fallback on 5xx/unreachable).
+ */
+feedActionRouter.post('/check-likes', async (req: express.Request, res: express.Response) => {
+  const { userId, postIds } = req.body || {};
+
+  if (typeof userId !== 'string' || !userId.trim()) {
+    return res.status(400).json({ success: false, error: 'A valid userId is required.' });
+  }
+
+  if (!Array.isArray(postIds)) {
+    return res.status(400).json({ success: false, error: 'postIds must be an array.' });
+  }
+
+  const trimmedUserId = userId.trim();
+  const uniquePostIds = Array.from(
+    new Set(
+      postIds
+        .map((id) => (typeof id === 'string' ? id.trim() : ''))
+        .filter((id) => id.length > 0 && !id.includes('/'))
+    )
+  ).slice(0, MAX_POSTS_PER_BATCH);
+
+  if (uniquePostIds.length === 0) {
+    return res.status(200).json({ success: true, likedIds: [] });
+  }
+
+  try {
+    const likeRefs = uniquePostIds.map((postId) =>
+      adminDb.collection('posts').doc(postId).collection('likes').doc(trimmedUserId)
+    );
+    const snaps = await adminDb.getAll(...likeRefs);
+
+    const likedIds: string[] = [];
+    snaps.forEach((snap, idx) => {
+      if (snap && snap.exists) {
+        likedIds.push(uniquePostIds[idx]);
+      }
+    });
+
+    return res.status(200).json({ success: true, likedIds });
+  } catch (error) {
+    console.error('[FeedActions] check-likes error:', error);
+    return res.status(500).json({ success: false, error: 'Failed to check like status.' });
+  }
+});
