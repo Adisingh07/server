@@ -188,7 +188,7 @@ export type NotificationActor = {
 export type Notification = {
   _id: string;
   recipientId: string;
-  type: 'like' | 'comment' | 'follow' | 'message_request' | 'fund_deposit' | 'withdrawal_approved' | 'withdrawal_cancelled' | 'tip' | 'reply' | 'mention' | 'order_completed' | 'order_cancelled' | 'referral_commission';
+  type: 'like' | 'comment' | 'follow' | 'message_request' | 'fund_deposit' | 'withdrawal_approved' | 'withdrawal_cancelled' | 'tip' | 'reply' | 'mention' | 'order_completed' | 'order_cancelled' | 'referral_commission' | 'login_alert';
   groupKey?: string;
   // Grouped notification fields
   actors?: NotificationActor[];
@@ -211,6 +211,12 @@ export type Notification = {
   metadata?: {
     amount?: number;
     reason?: string;
+    loginMethod?: string;
+    device?: string;
+    location?: string;
+    platform?: string;
+    sessionId?: string;
+    route?: string;
     tipMessage?: string;
     likeCount?: number;
   };
