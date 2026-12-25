@@ -4,8 +4,31 @@ import { adminDb } from './firebase-admin';
 
 export const feedActionRouter = express.Router();
 
-const MAX_POSTS_PER_BATCH = 100; // 3 writes per post => max 300 writes (well under Firestore's 500 limit)
-const SEEN_TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
+const MAX_POSTS_PER_BATCH = 100; // 2 writes per post => max 200 writes (well under Firestore's 500 limit)
+const SEEN_D1_TIMEOUT_MS = 3000;
+
+async function saveSeenPostsToD1(userId: string, postIds: string[]): Promise<void> {
+  const url = (process.env.CLOUDFLARE_SEEN_URL || '').trim().replace(/\/+$/, '');
+  if (!url || postIds.length === 0) return;
+
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const secret = (process.env.CLOUDFLARE_SEEN_SECRET || '').trim();
+  if (secret) headers['x-worker-secret'] = secret;
+
+  try {
+    const res = await fetch(`${url}/seen`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ userId, postIds }),
+      signal: AbortSignal.timeout(SEEN_D1_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      console.warn(`[FeedActions] D1 seen write skipped (${res.status})`);
+    }
+  } catch (err: any) {
+    console.warn('[FeedActions] D1 seen write skipped:', err?.message || err);
+  }
+}
 
 /**
  * POST /api/feed-actions/mark-seen
@@ -46,19 +69,20 @@ feedActionRouter.post('/mark-seen', async (req: express.Request, res: express.Re
     const batch = adminDb.batch();
     const now = new Date();
     const today = now.toISOString().split('T')[0];
-    const expiresAt = new Date(now.getTime() + SEEN_TTL_MS);
 
     for (const postId of uniquePostIds) {
       const postRef = adminDb.collection('posts').doc(postId);
       const dailyViewRef = postRef.collection('dailyviews').doc(today);
-      const seenPostRef = adminDb.collection('userSeenHistory').doc(trimmedUserId).collection('seen').doc(postId);
 
       batch.set(postRef, { viewCount: FieldValue.increment(1) }, { merge: true });
       batch.set(dailyViewRef, { viewCount: FieldValue.increment(1), date: today }, { merge: true });
-      batch.set(seenPostRef, { postId, seenAt: now, expiresAt }, { merge: true });
     }
 
-    await batch.commit();
+    // Keep viewCount/dailyviews in Firestore (Analytics & Claim Pi); store seen history in Cloudflare D1 (no Firestore fallback)
+    await Promise.all([
+      batch.commit(),
+      saveSeenPostsToD1(trimmedUserId, uniquePostIds),
+    ]);
 
     return res.status(200).json({
       success: true,

@@ -54,6 +54,7 @@ const allowedOrigins = [
     "https://www.connectpi.in",
     "https://api.connectpi.in",
     "https://pi.connectpi.in",
+    "https://social.connectpi.in",
     "https://app.connectpi.in",
     "http://localhost:9002"
 ];
